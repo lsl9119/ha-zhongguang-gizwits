@@ -116,7 +116,7 @@ RUN_REQUEST_MASK = 0x04
 # ---------------------------------------------------------------------------
 # 这类设备的 product_key 不在打包 hex 机型之列。数据点以「具名标量」上报，
 # 值已经是物理量（温度就是 °C），不需要 ×0.1 缩放。
-# 用 product_key 识别，避免误判；未登记的机型仍走原来的打包 hex 分支。
+# 用 product_key 识别，避免误判；无已知型号时再检查字段特征。
 SCATTER_PRODUCT_KEYS = {"2deb4968b90941e1a90efc0f691bf69d"}
 
 # 传感器定义格式：(key, 名称, 原始字段名, kind, 默认启用, 备注)
@@ -186,16 +186,6 @@ SCATTER_SENSORS = _build_scatter_sensors()
 # 从机级字段模板的公开别名（协调器用它判定哪些从机真正接入）
 SCATTER_SLV_TEMPLATE = _SCATTER_SLV_TEMPLATE
 
-# 散字段机型提供的全部传感器 key（用于升级后解禁被旧版默认禁用的实体）
-SCATTER_SENSOR_KEYS = {s[0] for s in SCATTER_SENSORS}
-
-# 打包 hex 机型遗留的 key：散字段机型升级后要从实体注册表里清掉，否则一直「不可用」
-PACKED_LEGACY_KEYS = (
-    {k for k, *_ in MST_TEMP_KEYS}
-    | {k for k, *_ in SLV1_KEYS}
-    | {k for k, *_ in EXV_KEYS}
-)
-
 # 未接从机 / 无效数据时设备上报的哨兵值，解析时跳过
 SCATTER_INVALID_VALUES = {-50, -500}
 
@@ -210,17 +200,3 @@ def build_superheat_keys() -> list[tuple[str, str, bool]]:
     return out
 
 SCATTER_SUPERHEAT_KEYS = build_superheat_keys()
-
-# --- 散字段机型的控制字段（基于诊断数据推断，未经线控器实测）---
-# 依据：诊断快照中 Cmd_Power=1(开机)、Para_Mode=2、Para_HeatSetTemp=20(有效)、
-# Para_ColdSetTemp=-15(无效占位，低于 Para_ColdSetTempMin=10) → 推断当前为制热。
-# 若实测与推断不符，只需改这里两处映射，无需动协调器逻辑。
-SCATTER_CTRL_POWER = "Cmd_Power"
-SCATTER_CTRL_MODE = "Para_Mode"
-SCATTER_CTRL_HEAT_TEMP = "Para_HeatSetTemp"
-SCATTER_CTRL_COOL_TEMP = "Para_ColdSetTemp"
-# 模式值 → HA 模式。2=制热、1=制冷 为推断；实测不符请调这里。
-SCATTER_MODE_TO_HA = {2: "heat", 1: "cool"}
-SCATTER_HA_TO_MODE = {v: k for k, v in SCATTER_MODE_TO_HA.items()}
-# 温度值写入时乘以的倍数（诊断中设定值是整数摄氏度，直接用 1）
-SCATTER_TEMP_SCALE = 1
